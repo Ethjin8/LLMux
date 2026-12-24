@@ -1,0 +1,4 @@
+guide
+logs/
+.venv/
+__pycache__/
