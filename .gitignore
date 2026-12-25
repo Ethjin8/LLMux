@@ -2,3 +2,4 @@ guide
 logs/
 .venv/
 __pycache__/
+LEARNING_NOTES.md
