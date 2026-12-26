@@ -27,12 +27,13 @@ async def chat(request: Request):
 
     # Choose the worker once per request
     worker = request.app.state.policy.pick(body)
+    headers = {"x-llmux-worker": worker}
     url = f"{worker}/v1/chat/completions"
 
     # Not streaming: wait for the full reply, then return it with the worker's status code
     if not body.get("stream"):
         response = await client.post(url, json=body)
-        return JSONResponse(content=response.json(), status_code=response.status_code)
+        return JSONResponse(content=response.json(), status_code=response.status_code, headers=headers)
 
     # Streaming: send each piece of the reply to client the moment it arrives
     async def relay():
@@ -40,7 +41,7 @@ async def chat(request: Request):
             async for piece in resp.aiter_bytes():
                 yield piece
 
-    return StreamingResponse(relay(), media_type="text/event-stream")
+    return StreamingResponse(relay(), media_type="text/event-stream", headers=headers)
 
 
 def main():
