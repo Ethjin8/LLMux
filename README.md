@@ -2,7 +2,7 @@
 
 <p align="center">
   A KV-cache-aware inference router for LLMs that routes requests by prompt-prefix overlap to cut
-  response time, inspired by production systems like <a href="https://github.com/sgl-project/sglang">SGLang</a>.
+  response time, inspired by production systems like <a href="https://github.com/sgl-project/sglang">SGLang</a>'s.
 </p>
 
 ## Overview
@@ -62,6 +62,7 @@ LLMux is a **load balancer** that knows what each worker has cached. It tracks w
 **Setup**
 - One MacBook (Apple M4, 16 GB) runs everything: router, traffic generator, workers
 - 4 workers × 2 slots, Llama 3.2 1B Instruct (4-bit)
+- Both routers send requests to the same llama.cpp workers: only SGLang's router (`sglang-router`) is used, not its inference engine
 - All workers share one GPU → absolute times are machine-specific, comparisons hold between routers
 
 **Workload**
@@ -74,15 +75,15 @@ LLMux is a **load balancer** that knows what each worker has cached. It tracks w
 
 | Router | P50 TTFT\* | P90 TTFT\* | Prompt reused\* | Whole run |
 |:---:|:---:|:---:|:---:|:---:|
-| SGLang (round-robin) | 1.64 s | 4.57 s | 34.7% | 40.1 s |
-| LLMux (round-robin) | 1.73 s | 3.42 s | 28.1% | 43.2 s |
+| SGLang router (round-robin) | 1.64 s | 4.57 s | 34.7% | 40.1 s |
+| LLMux router (round-robin) | 1.73 s | 3.42 s | 28.1% | 43.2 s |
 
 </div>
 
 - **TTFT** (time to first token): how long until the reply starts appearing
 - **Prompt reused:** the share of prompt text a worker could skip because it was already cached
 
-With round-robin routing, LLMux and SGLang perform the same. The differences are within run-to-run noise, and neither run had errors. Single run each.
+With round-robin routing, LLMux and SGLang's router perform the same. The differences are within run-to-run noise, and neither run had errors. Single run each.
 
 <sub>\* *Turn 1 is excluded: a chat's first message has nothing to reuse, whatever the routing.*</sub>
 
@@ -159,7 +160,7 @@ Each row is one turn of one chat:
 | `prompt_tokens` | Prompt length in tokens (`cache_n` + `prompt_n`) |
 | `cache_n` | Prompt tokens reused from the worker's cache |
 | `prompt_n` | Prompt tokens the worker had to process |
-| `worker` | Address of the worker that served the turn (LLMux only, empty for SGLang) |
+| `worker` | Address of the worker that served the turn (LLMux only, empty for SGLang's router) |
 | `error` | What went wrong (empty if the turn succeeded) |
 
 Better routing shows up as a higher `cache_n` and a lower `ttft_ms`.
