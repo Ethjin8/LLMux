@@ -70,10 +70,14 @@ LLMux is a **load balancer** that knows what each worker has cached. It tracks w
   - Within a conversation, each message waits for the previous reply
 - All caches cleared before each run
 
+<div align="center">
+
 | Router | P50 TTFT\* | P90 TTFT\* | Prompt reused\* | Whole run |
-|---|---|---|---|---|
+|:---:|:---:|:---:|:---:|:---:|
 | SGLang (round-robin) | 1.64 s | 4.57 s | 34.7% | 40.1 s |
 | LLMux (round-robin) | 1.73 s | 3.42 s | 28.1% | 43.2 s |
+
+</div>
 
 - **TTFT** (time to first token): how long until the reply starts appearing
 - **Prompt reused:** the share of prompt text a worker could skip because it was already cached
