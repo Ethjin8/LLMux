@@ -12,32 +12,6 @@ To skip the rereading, each **worker** (one running copy of the model) keeps a *
 
 LLMux is a **load balancer** that knows what each worker has cached. It tracks which conversations each worker has recently read and sends every request to the worker that already holds the longest matching start of its prompt. If that worker is overloaded, LLMux trades some cache reuse for a shorter queue. The result is faster replies from the same hardware.
 
-## Results
-
-- **Worker:** one [llama.cpp](https://github.com/ggml-org/llama.cpp) `llama-server` process; several can run on one machine
-- **Slot:** space inside a worker for one conversation, with its own KV cache
-
-**Setup**
-- One MacBook (Apple M4, 16 GB) runs everything: router, traffic generator, workers
-- 4 workers × 2 slots, Llama 3.2 1B Instruct (4-bit)
-- All workers share one GPU → absolute times are machine-specific; the router comparison carries over
-
-**Workload**
-- 16 chats × 5 turns, 8 chats at a time
-- All caches cleared before each run
-
-| Router | Median TTFT\* | Slowest 10% TTFT\* | Median chat time | Prompt reused\* | Whole run |
-|---|---|---|---|---|---|
-| SGLang (round-robin) | 1.64 s | ≥ 4.57 s | 18.1 s | 34.7% | 40.1 s |
-| LLMux (round-robin) | 1.73 s | ≥ 3.42 s | 18.6 s | 28.1% | 43.2 s |
-
-- **TTFT** (time to first token): how long until the reply starts appearing
-- **Prompt reused:** the share of prompt text a worker could skip because it was already cached
-
-With round-robin routing, LLMux and SGLang perform the same. The differences are within run-to-run noise, and neither run had errors. Single run each.
-
-<sub>\* *Turn 1 is excluded: a chat's first message has nothing to reuse, whatever the routing.*</sub>
-
 ## Features
 
 ### Routing
@@ -76,6 +50,32 @@ With round-robin routing, LLMux and SGLang perform the same. The differences are
   - Configurable number of chats, turns, and concurrency
 - **Per-request CSV log**
   - TTFT, total time, prompt tokens reused from cache, serving worker, and any error
+
+## Results
+
+- **Worker:** one [llama.cpp](https://github.com/ggml-org/llama.cpp) `llama-server` process; several can run on one machine
+- **Slot:** space inside a worker for one conversation, with its own KV cache
+
+**Setup**
+- One MacBook (Apple M4, 16 GB) runs everything: router, traffic generator, workers
+- 4 workers × 2 slots, Llama 3.2 1B Instruct (4-bit)
+- All workers share one GPU → absolute times are machine-specific; the router comparison carries over
+
+**Workload**
+- 16 chats × 5 turns, 8 chats at a time
+- All caches cleared before each run
+
+| Router | Median TTFT\* | Slowest 10% TTFT\* | Median chat time | Prompt reused\* | Whole run |
+|---|---|---|---|---|---|
+| SGLang (round-robin) | 1.64 s | ≥ 4.57 s | 18.1 s | 34.7% | 40.1 s |
+| LLMux (round-robin) | 1.73 s | ≥ 3.42 s | 18.6 s | 28.1% | 43.2 s |
+
+- **TTFT** (time to first token): how long until the reply starts appearing
+- **Prompt reused:** the share of prompt text a worker could skip because it was already cached
+
+With round-robin routing, LLMux and SGLang perform the same. The differences are within run-to-run noise, and neither run had errors. Single run each.
+
+<sub>\* *Turn 1 is excluded: a chat's first message has nothing to reuse, whatever the routing.*</sub>
 
 ## Run it Yourself
 
