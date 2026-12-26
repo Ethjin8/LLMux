@@ -113,17 +113,14 @@ pip install -r requirements.txt
 ```bash
 ./benchmarking/workers.sh
 ```
-Give the workers a moment to load (the first run also downloads the model, ~0.8 GB), then check them:
-```bash
-for p in 8100 8101 8102 8103; do curl -s 127.0.0.1:$p/health; echo; done
+The script waits until all 4 workers have loaded (the first run also downloads the model, ~0.8 GB). They're ready when you see:
 ```
-All 4 are ready when you see:
+Worker 8100: ok
+Worker 8101: ok
+Worker 8102: ok
+Worker 8103: ok
 ```
-{"status":"ok"}
-{"status":"ok"}
-{"status":"ok"}
-{"status":"ok"}
-```
+If a worker quits or isn't ready within 5 minutes, you'll see an error naming its log file. Fix the problem, then run the script again (only missing workers will be started).
 
 ### 3. Run a benchmark
 Pick a router and a policy:
