@@ -1,0 +1,19 @@
+flowchart LR
+    C["Client"]
+
+    subgraph R["LLMux router"]
+        P["Routing policy"]
+    end
+
+    subgraph W["Workers (llama-server)"]
+        W1["Worker 1<br/>slots + KV cache"]
+        W2["Worker 2<br/>slots + KV cache"]
+        WN["Worker N<br/>slots + KV cache"]
+    end
+
+    C -->|"1. chat request"| P
+    P -->|"2–3. pick worker, forward"| W2
+    P ~~~ W1
+    P ~~~ WN
+    W2 -.->|"4. streamed reply"| P
+    P -.->|"reply + x-forwarded-to"| C

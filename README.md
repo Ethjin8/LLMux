@@ -55,27 +55,9 @@ With round-robin routing, LLMux and SGLang perform the same. The differences are
 
 ### Request Flow
 
-```mermaid
-flowchart LR
-    C["Client"]
-
-    subgraph R["LLMux router"]
-        P["Routing policy"]
-    end
-
-    subgraph W["Workers (llama-server)"]
-        W1["Worker 1<br/>slots + KV cache"]
-        W2["Worker 2<br/>slots + KV cache"]
-        WN["Worker N<br/>slots + KV cache"]
-    end
-
-    C -->|"1. chat request"| P
-    P -->|"2–3. pick worker, forward"| W2
-    P ~~~ W1
-    P ~~~ WN
-    W2 -.->|"4. streamed reply"| P
-    P -.->|"reply + x-forwarded-to"| C
-```
+<p align="center">
+  <img src="docs/request-flow.png" alt="Request flow: client to LLMux router to workers and back" width="800">
+</p>
 
 1. The client sends the whole conversation so far to `POST /v1/chat/completions`
 2. The policy picks a worker, once per request
