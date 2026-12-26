@@ -1,11 +1,14 @@
 import argparse
-import random
 import asyncio
 import csv
 import json
+import random
 import time
+
 import httpx
 
+# Response header in which the LLMux router names the worker it picked (see router/server.py)
+WORKER_HEADER = "x-llmux-worker"
 
 SYSTEM_PROMPT = (
     "You are a careful language assistant. The user will send you a list of English words. "
@@ -56,7 +59,7 @@ def build_chats(chat_count, turn_count, seed):
 async def send_turn(client, url, messages):
     """Send one chat turn to a worker, stream the reply, and time it.
 
-    Returns (reply, ttft_ms, total_ms, timings).
+    Returns (reply, ttft_ms, total_ms, timings, worker).
     """
     # Request body (OpenAI chat format)
     request = {
@@ -76,6 +79,8 @@ async def send_turn(client, url, messages):
 
     # Open a streamed POST to the chat endpoint
     async with client.stream("POST", f"{url}/v1/chat/completions", json=request) as response:
+        # Headers arrive before the body, so the worker label is readable right away
+        worker = response.headers.get(WORKER_HEADER)
         response.raise_for_status()
         async for line in response.aiter_lines():
             # SSE layer: skip blank separators, strip the "data: " envelope
@@ -105,13 +110,13 @@ async def send_turn(client, url, messages):
     total_ms = 1000 * (time.perf_counter() - start)
     reply = "".join(reply_pieces)
 
-    return reply, ttft_ms, total_ms, timings
+    return reply, ttft_ms, total_ms, timings, worker
 
 
 async def run_chat(client, url, semaphore, chat_id, user_messages, label, run_start):
     """
-    Play one chat turn by turn (user messages fixed beforehand). 
-    
+    Play one chat turn by turn (user messages fixed beforehand).
+
     Returns one CSV row (dict) per turn attempted.
     """
     rows = []
@@ -129,7 +134,7 @@ async def run_chat(client, url, semaphore, chat_id, user_messages, label, run_st
             start_time = time.perf_counter() - run_start
 
             try:
-                reply, ttft_ms, total_ms, timings = await send_turn(client, url, history)
+                reply, ttft_ms, total_ms, timings, worker = await send_turn(client, url, history)
 
                 # Put the model's reply back into the history, so the next turn's
                 # prompt starts with everything up to now (the cacheable prefix)
@@ -152,12 +157,18 @@ async def run_chat(client, url, semaphore, chat_id, user_messages, label, run_st
                     "prompt_tokens": prompt_tokens,
                     "cache_n": cache_n,
                     "prompt_n": prompt_n,
+                    "worker": worker,
                     "error": None,
                 })
 
             except Exception as e:
                 # Any failure (worker down, timeout, 5xx, bad chunk): record it, don't crash the run.
                 # Measurements are None (empty CSV cells), not 0, so they don't skew averages.
+                if isinstance(e, httpx.HTTPStatusError):
+                    worker = e.response.headers.get(WORKER_HEADER)      # an error status still came with headers, so worker is known
+                else:
+                    worker = None       # other failures (couldn't connect, broken stream) have no response to read
+
                 rows.append({
                     "label": label,
                     "chat_id": chat_id,
@@ -168,6 +179,7 @@ async def run_chat(client, url, semaphore, chat_id, user_messages, label, run_st
                     "prompt_tokens": None,
                     "cache_n": None,
                     "prompt_n": None,
+                    "worker": worker,
                     "error": repr(e),
                 })
                 break
@@ -195,13 +207,13 @@ async def run_all(args, chats):
 def main():
     parser = argparse.ArgumentParser(description="Multi-turn chat load generator for LLMux")
 
-    parser.add_argument('--url', type=str, required=True, help="Worker or router base URL, e.g. http://127.0.0.1:8100")
-    parser.add_argument('--chats', type=int, default=16, help="Total number of chats in the run")
-    parser.add_argument('--turns', type=int, default=5, help="Number of turns per chat")
-    parser.add_argument('--concurrency', type=int, default=8, help="Most chats that can be in progress at once")
-    parser.add_argument('--seed', type=int, default=0, help="Seed chats with constant to ensure identical runs")
-    parser.add_argument('--label', type=str, required=True, help="Name of setup being run, written into every row")
-    parser.add_argument('--out', type=str, required=True, help="Output CSV path, e.g. results/day2_rr.csv")
+    parser.add_argument("--url", type=str, required=True, help="Worker or router base URL, e.g. http://127.0.0.1:8100")
+    parser.add_argument("--chats", type=int, default=16, help="Total number of chats in the run")
+    parser.add_argument("--turns", type=int, default=5, help="Number of turns per chat")
+    parser.add_argument("--concurrency", type=int, default=8, help="Most chats that can be in progress at once")
+    parser.add_argument("--seed", type=int, default=0, help="Seed chats with constant to ensure identical runs")
+    parser.add_argument("--label", type=str, required=True, help="Name of setup being run, written into every row")
+    parser.add_argument("--out", type=str, required=True, help="Output CSV path, e.g. results/day2_rr.csv")
 
     args = parser.parse_args()
 
@@ -211,7 +223,7 @@ def main():
 
     fieldnames = [
         "label", "chat_id", "turn", "start_time", "ttft_ms",
-        "total_ms", "prompt_tokens", "cache_n", "prompt_n", "error",
+        "total_ms", "prompt_tokens", "cache_n", "prompt_n", "worker", "error",
     ]
     with open(args.out, "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
