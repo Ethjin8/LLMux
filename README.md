@@ -91,58 +91,73 @@ Tips:
 - Use `127.0.0.1`, not `localhost`: on some machines `localhost` reaches a different server over IPv6
 - For steady numbers, close other apps and plug in if you're on a laptop
 
+Run every command from the repo root (the `LLMux` folder).
+
 ### 1. Install
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install httpx fastapi uvicorn sglang-router
+pip install -r requirements.txt
 ```
 
 ### 2. Start the workers
 ```bash
-mkdir -p logs/slots results
-for p in 8100 8101 8102 8103; do
-  nohup llama-server -hf bartowski/Llama-3.2-1B-Instruct-GGUF:Q4_K_M --port $p -np 2 -c 8192 \
-    --slot-save-path logs/slots --cache-ram 0 > logs/worker_$p.log 2>&1 &
-done
+./benchmarking/workers.sh
 ```
-- `-np 2`: 2 slots per worker
-- `--cache-ram 0`: a worker only remembers what's in its slots (no backup copy in RAM)
-- The first start downloads the model (~0.8 GB)
-
-Check that all 4 are up (each prints `{"status":"ok"}`):
+Give the workers a moment to load (the first run also downloads the model, ~0.8 GB), then check them:
 ```bash
 for p in 8100 8101 8102 8103; do curl -s 127.0.0.1:$p/health; echo; done
 ```
+All 4 are ready when you see:
+```
+{"status":"ok"}
+{"status":"ok"}
+{"status":"ok"}
+{"status":"ok"}
+```
 
-### 3. Start the router
+### 3. Run a benchmark
+Pick a router and a policy:
 ```bash
-python -m router.server --policy round_robin --workers \
+./benchmarking/run.sh llmux round_robin
+```
+
+| Router | Policies |
+|---|---|
+| `llmux` | `round_robin` (cache-aware in progress) |
+| `sglang` | `round_robin`, `cache_aware` |
+
+The script clears every worker's cache, starts the router, sends 16 five-turn chats through it (8 at a time), then stops the router. It's done when you see:
+```
+80 rows, 0 errors -> results/llmux_round_robin.csv
+Finished llmux round_robin benchmark
+```
+
+### 4. Read the results
+Each benchmark saves its results to `results/<router>_<policy>.csv`. Running the same one again overwrites its file, so rename it first if you want to keep it.
+
+Each row is one turn of one chat:
+
+| Column | Meaning |
+|---|---|
+| `label` | Router and policy being tested, e.g. `llmux_round_robin` |
+| `chat_id` | Which chat the turn belongs to (0–15) |
+| `turn` | Position in the chat (1–5) |
+| `start_time` | When the turn was sent, in seconds since the run began |
+| `ttft_ms` | Time to first token, in milliseconds |
+| `total_ms` | Time until the full reply arrived, in milliseconds |
+| `prompt_tokens` | Prompt length in tokens (`cache_n` + `prompt_n`) |
+| `cache_n` | Prompt tokens reused from the worker's cache |
+| `prompt_n` | Prompt tokens the worker had to process |
+| `worker` | Address of the worker that served the turn (LLMux only; empty for SGLang) |
+| `error` | What went wrong; empty if the turn succeeded |
+
+Better routing shows up as a higher `cache_n` and a lower `ttft_ms`.
+
+### Use LLMux without the benchmark
+With the workers running, start the router:
+```bash
+python -m router.server --policy round_robin --port 8300 --workers \
   http://127.0.0.1:8100 http://127.0.0.1:8101 http://127.0.0.1:8102 http://127.0.0.1:8103
 ```
-
-<details>
-<summary>Compare with SGLang's router</summary>
-
-```bash
-python -m sglang_router.launch_router --policy round_robin --host 127.0.0.1 --port 8200 \
-  --worker-urls http://127.0.0.1:8100 http://127.0.0.1:8101 http://127.0.0.1:8102 \
-  http://127.0.0.1:8103
-```
-Use `--policy cache_aware` for its cache-aware mode, and point the benchmark at port 8200.
-</details>
-
-### 4. Run the benchmark
-Clear every worker's cache, so each run starts cold:
-```bash
-for p in 8100 8101 8102 8103; do for s in 0 1; do
-  curl -s -X POST "127.0.0.1:$p/slots/$s?action=erase"; echo
-done; done
-```
-
-Then run 16 five-turn chats, 8 at a time:
-```bash
-python loadgen/traffic.py --url http://127.0.0.1:8300 --chats 16 --turns 5 --concurrency 8 \
-  --seed 0 --label llmux_rr --out results/llmux_rr.csv
-```
-Each row of the CSV is one turn: TTFT, total time, tokens reused, worker, and any error.
+Then point any OpenAI-compatible app at `http://127.0.0.1:8300/v1`. Stop the router (Ctrl+C) before running a benchmark, which needs the same port.
