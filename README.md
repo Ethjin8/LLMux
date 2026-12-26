@@ -141,6 +141,10 @@ The script clears every worker's cache, starts the router, sends 16 five-turn ch
 80 rows, 0 errors -> results/llmux_round_robin.csv
 Finished llmux round_robin benchmark
 ```
+The workers keep running, so you can run more benchmarks right away. When you're finished, stop them:
+```bash
+./benchmarking/stop_workers.sh
+```
 
 ### 4. Read the results
 Each benchmark saves its results to `results/<router>_<policy>.csv`. Running the same one again overwrites its file, so rename it first if you want to keep it.
