@@ -14,10 +14,15 @@ LLMux is a **load balancer** that knows what each worker has cached. It tracks w
 
 ## Features
 
+### Key Definitions
+
+- **Worker:** one [llama.cpp](https://github.com/ggml-org/llama.cpp) `llama-server` process (several can run on one machine)
+- **Slot:** space inside a worker for one conversation, with its own KV cache
+
 ### Routing
 - **OpenAI-compatible endpoint** (`POST /v1/chat/completions`)
   - Any OpenAI client works by changing one URL
-  - Streamed and non-streamed replies; streams are relayed chunk by chunk, so the router adds no wait before the first token
+  - Replies can be streamed in chunks or non-streamed (`traffic.py` requests stream automatically)
 - **Cache-aware routing** 
   - In progress
 - **Cache-state tracking** 
@@ -36,7 +41,8 @@ LLMux is a **load balancer** that knows what each worker has cached. It tracks w
 1. The client sends the whole conversation so far to `POST /v1/chat/completions`
 2. The policy picks a worker, once per request
 3. The router forwards the request unchanged
-4. The worker streams its reply back as Server-Sent Events (`data: {...}` lines, ending in `data: [DONE]`); the router passes each chunk on as it arrives and adds an `x-forwarded-to` header naming the worker
+4. The worker streams its reply back as Server-Sent Events (`data: {...}` lines, ending in `data: [DONE]`)
+5. The router passes each chunk on as it arrives and adds an `x-llmux-worker` header naming the worker
 
 ### Reliability
 - **Clear failures**
@@ -53,22 +59,21 @@ LLMux is a **load balancer** that knows what each worker has cached. It tracks w
 
 ## Results
 
-- **Worker:** one [llama.cpp](https://github.com/ggml-org/llama.cpp) `llama-server` process; several can run on one machine
-- **Slot:** space inside a worker for one conversation, with its own KV cache
-
 **Setup**
 - One MacBook (Apple M4, 16 GB) runs everything: router, traffic generator, workers
 - 4 workers × 2 slots, Llama 3.2 1B Instruct (4-bit)
-- All workers share one GPU → absolute times are machine-specific; the router comparison carries over
+- All workers share one GPU → absolute times are machine-specific, comparisons hold between routers
 
 **Workload**
-- 16 chats × 5 turns, 8 chats at a time
+- One **run** = one pass of `traffic.py`, which simulates 16 users each having a 5-message conversation (80 requests total)
+  - 8 conversations run at once—when one finishes, the next starts
+  - Within a conversation, each message waits for the previous reply
 - All caches cleared before each run
 
-| Router | Median TTFT\* | Slowest 10% TTFT\* | Median chat time | Prompt reused\* | Whole run |
-|---|---|---|---|---|---|
-| SGLang (round-robin) | 1.64 s | ≥ 4.57 s | 18.1 s | 34.7% | 40.1 s |
-| LLMux (round-robin) | 1.73 s | ≥ 3.42 s | 18.6 s | 28.1% | 43.2 s |
+| Router | P50 TTFT\* | P90 TTFT\* | Prompt reused\* | Whole run |
+|---|---|---|---|---|
+| SGLang (round-robin) | 1.64 s | 4.57 s | 34.7% | 40.1 s |
+| LLMux (round-robin) | 1.73 s | 3.42 s | 28.1% | 43.2 s |
 
 - **TTFT** (time to first token): how long until the reply starts appearing
 - **Prompt reused:** the share of prompt text a worker could skip because it was already cached
@@ -84,7 +89,7 @@ With round-robin routing, LLMux and SGLang perform the same. The differences are
 ### Requirements
 - macOS or Linux (on Windows, use [WSL](https://learn.microsoft.com/en-us/windows/wsl/install))
 - Python 3.10+
-- [llama.cpp](https://github.com/ggml-org/llama.cpp#quick-start) (on macOS: `brew install llama.cpp`); it uses your GPU automatically if one is supported
+- [llama.cpp](https://github.com/ggml-org/llama.cpp#quick-start) (on macOS: `brew install llama.cpp`)
 - About 6 GB of free memory for 4 workers
 
 Tips:
@@ -149,8 +154,8 @@ Each row is one turn of one chat:
 | `prompt_tokens` | Prompt length in tokens (`cache_n` + `prompt_n`) |
 | `cache_n` | Prompt tokens reused from the worker's cache |
 | `prompt_n` | Prompt tokens the worker had to process |
-| `worker` | Address of the worker that served the turn (LLMux only; empty for SGLang) |
-| `error` | What went wrong; empty if the turn succeeded |
+| `worker` | Address of the worker that served the turn (LLMux only, empty for SGLang) |
+| `error` | What went wrong (empty if the turn succeeded) |
 
 Better routing shows up as a higher `cache_n` and a lower `ttft_ms`.
 
