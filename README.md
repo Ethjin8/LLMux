@@ -31,8 +31,8 @@ LLMux is a **load balancer** that knows what each worker has cached. It tracks w
 | SGLang (round-robin) | 1.64 s | ≥ 4.57 s | 18.1 s | 34.7% | 40.1 s |
 | LLMux (round-robin) | 1.73 s | ≥ 3.42 s | 18.6 s | 28.1% | 43.2 s |
 
-- **TTFT** (time to first token): how long until the reply starts appearing.
-- **Prompt reused:** the share of prompt text a worker could skip because it was already cached.
+- **TTFT** (time to first token): how long until the reply starts appearing
+- **Prompt reused:** the share of prompt text a worker could skip because it was already cached
 
 With round-robin routing, LLMux and SGLang perform the same. The differences are within run-to-run noise, and neither run had errors. Single run each.
 
@@ -55,12 +55,26 @@ With round-robin routing, LLMux and SGLang perform the same. The differences are
 
 ### Request Flow
 
-```
- client ──► LLMux router ──────────► worker 1 ┐
-   ▲          1. read request          worker 2 │ llama-server processes,
-   │          2. policy picks worker   ...      │ each with one or more slots
-   │          3. forward request       worker N ┘
-   └───────── 4. relay reply stream back, with x-forwarded-to header
+```mermaid
+flowchart LR
+    C["Client"]
+
+    subgraph R["LLMux router"]
+        P["Routing policy"]
+    end
+
+    subgraph W["Workers (llama-server)"]
+        W1["Worker 1<br/>slots + KV cache"]
+        W2["Worker 2<br/>slots + KV cache"]
+        WN["Worker N<br/>slots + KV cache"]
+    end
+
+    C -->|"1. chat request"| P
+    P -->|"2–3. pick worker, forward"| W2
+    P ~~~ W1
+    P ~~~ WN
+    W2 -.->|"4. streamed reply"| P
+    P -.->|"reply + x-forwarded-to"| C
 ```
 
 1. The client sends the whole conversation so far to `POST /v1/chat/completions`
