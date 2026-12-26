@@ -2,7 +2,7 @@
 
 <p align="center">
   A KV-cache-aware inference router for LLMs that routes requests by prompt-prefix overlap to cut
-  response time, inspired by production systems like <a href="https://github.com/sgl-project/sglang">SGLang</a>'s.
+  response time, inspired by production systems like <a href="https://github.com/sgl-project/sglang">SGLang</a>.
 </p>
 
 ## Overview
