@@ -60,7 +60,7 @@ LLMux is a **load balancer** that knows what each worker has cached. It tracks w
 ## Results
 
 **Setup**
-- One MacBook (Apple M4, 16 GB) runs everything: router, traffic generator, workers
+- One MacBook (Apple M4, 16 GB)
 - 4 workers × 2 slots, Llama 3.2 1B Instruct (4-bit)
 - Both routers send requests to the same llama.cpp workers: only SGLang's router (`sglang-router`) is used, not its inference engine
 - All workers share one GPU → absolute times are machine-specific, comparisons hold between routers
