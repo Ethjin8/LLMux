@@ -49,7 +49,7 @@ def main():
     parser = argparse.ArgumentParser(description="LLMux: cache-aware inference router")
 
     parser.add_argument("--workers", type=str, nargs="+", required=True, help="Worker base URLs, e.g. http://127.0.0.1:8100 http://127.0.0.1:8101")
-    parser.add_argument("--policy", type=str, choices=["round_robin"], default="round_robin", help="Routing policy that picks a worker for each request")
+    parser.add_argument("--policy", type=str, choices=["round_robin", "cache_aware"], default="round_robin", help="Routing policy that picks a worker for each request")
     parser.add_argument("--host", type=str, default="127.0.0.1", help="Address the router listens on")
     parser.add_argument("--port", type=int, default=8300, help="Port the router listens on")
 
