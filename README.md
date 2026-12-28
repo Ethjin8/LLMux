@@ -77,6 +77,8 @@ LLMux is a **load balancer** that knows what each worker has cached. It tracks w
 |:---:|:---:|:---:|:---:|:---:|
 | SGLang router (round-robin) | 1.64 s | 4.57 s | 34.7% | 40.1 s |
 | LLMux router (round-robin) | 1.73 s | 3.42 s | 28.1% | 43.2 s |
+| SGLang router (cache-aware) | 0.53 s | 5.75 s | 60.0% | 30.9 s |
+| LLMux router (cache-aware) | 0.61 s | 1.83 s | 65.6% | 27.7 s |
 
 </div>
 
@@ -84,7 +86,11 @@ LLMux is a **load balancer** that knows what each worker has cached. It tracks w
 - **Prompt reused:** the share of prompt text a worker could skip because it was already cached
   - Calculated as (reused prompt tokens ÷ all prompt tokens), totaled over every request
 
-With round-robin routing, LLMux and SGLang's router perform the same. The differences are within run-to-run noise, and neither run had errors. Single run each.
+With round-robin routing, LLMux and SGLang's router perform the same. The differences are within run-to-run noise.
+
+LLMux's cache-aware routing cuts P50 TTFT by about 65% compared with its own round-robin.
+
+Single run each, no errors.
 
 <sub>\* *Turn 1 is excluded: a chat's first message has nothing to reuse, whatever the routing.*</sub>
 
