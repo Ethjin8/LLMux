@@ -5,10 +5,11 @@ import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from router.policies import RoundRobin
+from router.policies import RoundRobin, CacheAware
 
 POLICIES = {
     "round_robin": RoundRobin,
+    "cache_aware": CacheAware
 }
 
 
