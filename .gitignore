@@ -4,3 +4,5 @@ logs/
 __pycache__/
 LEARNING_NOTES.md
 PLAN.md
+results/
+experiments/
