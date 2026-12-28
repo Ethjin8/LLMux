@@ -82,6 +82,7 @@ LLMux is a **load balancer** that knows what each worker has cached. It tracks w
 
 - **TTFT** (time to first token): how long until the reply starts appearing
 - **Prompt reused:** the share of prompt text a worker could skip because it was already cached
+  - Calculated as (reused prompt tokens ÷ all prompt tokens), totaled over every request
 
 With round-robin routing, LLMux and SGLang's router perform the same. The differences are within run-to-run noise, and neither run had errors. Single run each.
 
