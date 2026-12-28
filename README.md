@@ -77,8 +77,8 @@ LLMux is a **load balancer** that knows what each worker has cached. It tracks w
 |:---:|:---:|:---:|:---:|:---:|
 | SGLang router (round-robin) | 1.64 s | 4.57 s | 34.7% | 40.1 s |
 | LLMux router (round-robin) | 1.73 s | 3.42 s | 28.1% | 43.2 s |
-| SGLang router (cache-aware) | 0.53 s | 5.75 s | 60.0% | 30.9 s |
-| LLMux router (cache-aware) | 0.61 s | 1.83 s | 65.6% | 27.7 s |
+| SGLang router (cache-aware) | **0.53 s** | 5.75 s | 60.0% | 30.9 s |
+| LLMux router (cache-aware) | 0.61 s | **1.83 s** | **65.6%** | **27.7 s** |
 
 </div>
 
