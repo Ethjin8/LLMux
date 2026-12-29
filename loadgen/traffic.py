@@ -113,7 +113,7 @@ async def send_turn(client, url, messages):
     return reply, ttft_ms, total_ms, timings, worker
 
 
-async def run_chat(client, url, semaphore, chat_id, user_messages, label, run_start):
+async def run_chat(client, url, semaphore, chat_id, user_messages, label, run_start, report_progress):
     """
     Play one chat turn by turn (user messages fixed beforehand).
 
@@ -183,6 +183,8 @@ async def run_chat(client, url, semaphore, chat_id, user_messages, label, run_st
                     "error": repr(e),
                 })
                 break
+            finally:
+                report_progress()
 
     return rows
 
@@ -190,10 +192,19 @@ async def run_chat(client, url, semaphore, chat_id, user_messages, label, run_st
 async def run_all(args, chats):
     semaphore = asyncio.Semaphore(args.concurrency)
     run_start = time.perf_counter()
+    total = sum(len(user_messages) for user_messages in chats)
+    progress_interval = max(1, args.turns)
+    completed = 0
+
+    def report_progress():
+        nonlocal completed
+        completed += 1
+        if completed % progress_interval == 0:
+            print(f"{completed}/{total}", flush=True)
 
     async with httpx.AsyncClient(timeout=120) as client:
         calls = [
-            run_chat(client, args.url, semaphore, chat_id, user_messages, args.label, run_start)
+            run_chat(client, args.url, semaphore, chat_id, user_messages, args.label, run_start, report_progress)
             for chat_id, user_messages in enumerate(chats)
         ]
         results = await asyncio.gather(*calls)
