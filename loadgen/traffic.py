@@ -113,21 +113,26 @@ async def send_turn(client, url, messages):
     return reply, ttft_ms, total_ms, timings, worker
 
 
-async def run_chat(client, url, semaphore, chat_id, user_messages, label, run_start, report_progress):
+async def run_chat(client, url, semaphore, chat_id, user_messages, think_time, label, run_start, report_progress):
     """
     Play one chat turn by turn (user messages fixed beforehand).
 
     Returns one CSV row (dict) per turn attempted.
     """
     rows = []
+    rng = random.Random(chat_id)    # seeded per chat, so its pauses are the same in every run
 
     # The conversation so far, in OpenAI message format
     history = [{"role": "system", "content": SYSTEM_PROMPT}]
 
     # Wait for one of the shared seats (only --concurrency chats run at once).
-    # The whole chat holds its seat, so its turns go back-to-back like a real user.
+    # The whole chat holds its seat, including the pauses between its turns.
     async with semaphore:
         for turn, user_text in enumerate(user_messages, start=1):
+            # Random pause to simulate the user reading and typing
+            if turn > 1:
+                await asyncio.sleep(rng.uniform(0, think_time))
+
             history.append({"role": "user", "content": user_text})
 
             # When this turn began, in seconds since the run started
@@ -204,7 +209,7 @@ async def run_all(args, chats):
 
     async with httpx.AsyncClient(timeout=120) as client:
         calls = [
-            run_chat(client, args.url, semaphore, chat_id, user_messages, args.label, run_start, report_progress)
+            run_chat(client, args.url, semaphore, chat_id, user_messages, args.think_time, args.label, run_start, report_progress)
             for chat_id, user_messages in enumerate(chats)
         ]
         results = await asyncio.gather(*calls)
@@ -223,6 +228,7 @@ def main():
     parser.add_argument("--turns", type=int, default=5, help="Number of turns per chat")
     parser.add_argument("--concurrency", type=int, default=8, help="Most chats that can be in progress at once")
     parser.add_argument("--seed", type=int, default=0, help="Seed chats with constant to ensure identical runs")
+    parser.add_argument("--think-time", type=float, default=0.0, help="Longest pause before each later turn, in seconds (random, 0 = no pauses)")
     parser.add_argument("--label", type=str, required=True, help="Name of setup being run, written into every row")
     parser.add_argument("--out", type=str, required=True, help="Output CSV path, e.g. results/day2_rr.csv")
 
