@@ -40,12 +40,12 @@ class CacheAware:
         count, matched_workers = self.radix_tree.match(message)
 
         # Pick worker based on character match ratio (check if threshold is crossed)
-        if matched_workers and len(message) != 0 and count / len(message) > self.threshold:
+        if matched_workers and len(message) != 0 and count / len(message) >= self.threshold:
             curr_worker = min(matched_workers)      # ensure consistency, always choose smallest worker
         else:
             curr_worker = self.round_robin.pick(message)
 
-        self.radix_tree.insert(message, curr_worker)
+        self.radix_tree.insert(message, curr_worker, now)
 
         return curr_worker
 

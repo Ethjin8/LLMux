@@ -23,14 +23,18 @@ LLMux is a **load balancer** that knows what each worker has cached. It tracks w
 - **OpenAI-compatible endpoint** (`POST /v1/chat/completions`)
   - Any OpenAI client works by changing one URL
   - Replies can be streamed in chunks or non-streamed (`traffic.py` requests stream automatically)
-- **Cache-aware routing** 
-  - In progress
-- **Cache-state tracking** 
-  - In progress
+- **Cache-aware routing** (`cache_aware`)
+  - Finds the worker that was already sent the longest matching start of the prompt, using a radix tree (prefix tree)
+  - Follows the match only if it covers at least 40% of the prompt, so a shared system prompt alone doesn't pull every chat to one worker
+  - Anything below that counts as a new chat and is assigned based on round-robin routing
+- **Cache-state tracking**
+  - Estimates what each worker has cached from the router's own past decisions, without querying the workers
+  - Forgets entries that haven't been used for 5 minutes
 - **Load-aware knob** 
   - In progress
 - **Pluggable policies**
-  - In progress
+  - `round_robin` and `cache_aware`, chosen with `--policy`
+  - A new policy is one class with a `pick` method, plus one entry in `router/server.py`
 
 ### Request Flow
 
@@ -133,18 +137,18 @@ If a worker quits or isn't ready within 5 minutes, you'll see an error naming it
 ### 3. Run a benchmark
 Pick a router and a policy:
 ```bash
-./benchmarking/run.sh llmux round_robin
+./benchmarking/run.sh llmux cache_aware
 ```
 
 | Router | Policies |
 |---|---|
-| `llmux` | `round_robin` (cache-aware in progress) |
+| `llmux` | `round_robin`, `cache_aware` |
 | `sglang` | `round_robin`, `cache_aware` |
 
 The script clears every worker's cache, starts the router, sends 16 five-turn chats through it (8 at a time), then stops the router. It's done when you see:
 ```
-80 rows, 0 errors -> results/llmux_round_robin.csv
-Finished llmux round_robin benchmark
+80 rows, 0 errors -> results/llmux_cache_aware.csv
+Finished llmux cache_aware benchmark
 ```
 The workers keep running, so you can run more benchmarks right away. When you're finished, stop them:
 ```bash
@@ -175,7 +179,7 @@ Better routing shows up as a higher `cache_n` and a lower `ttft_ms`.
 ### Use LLMux without the benchmark
 With the workers running, start the router:
 ```bash
-python -m router.server --policy round_robin --port 8300 --workers \
+python -m router.server --policy cache_aware --port 8300 --workers \
   http://127.0.0.1:8100 http://127.0.0.1:8101 http://127.0.0.1:8102 http://127.0.0.1:8103
 ```
 Then point any OpenAI-compatible app at `http://127.0.0.1:8300/v1`. Stop the router (Ctrl+C) before running a benchmark, which needs the same port.
