@@ -1,8 +1,10 @@
 #!/bin/bash
 
 # Benchmark one router with one policy. The workers must already be running (see workers.sh).
+# For vLLM's router, use vllm/run.sh.
 #   Usage:   ./benchmarking/run.sh <router> <policy>
 #   Example: ./benchmarking/run.sh llmux round_robin
+#   Pauses:  THINK_TIME=6 ./benchmarking/run.sh llmux round_robin
 router=$1    # llmux or sglang
 policy=$2    # e.g. round_robin
 
@@ -64,6 +66,6 @@ done
 # Run 16 five-turn chats, 8 at a time
 echo "Running the benchmark (about a minute)..."
 python loadgen/traffic.py --url http://127.0.0.1:$port --chats 16 --turns 5 --concurrency 8 \
-  --seed 0 --label $name --out results/$name.csv || exit 1
+  --seed 0 --think-time ${THINK_TIME:-0} --label $name --out results/$name.csv || exit 1
 
 echo "Finished $router $policy benchmark"
