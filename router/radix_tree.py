@@ -1,17 +1,23 @@
+import time
+
+
 class Node:
     def __init__(self, label):
         self.label = label      # this node's chunk of text
         self.children = {}      # maps (child node label's first char) --> child node
-        self.workers = set()    # workers that were sent text passing through this node
+        self.workers = {}       # maps (worker that was sent text passing through this node) --> time last used
 
 
 class RadixTree:
     def __init__(self):
         self.root = Node("")
 
-    def insert(self, text, worker):
+    def insert(self, text, worker, now=None):
+        if now is None:
+            now = time.monotonic()
+
         curr_node = self.root
-        curr_node.workers.add(worker)
+        curr_node.workers[worker] = now
         i = 0
 
         while i < len(text):
@@ -20,14 +26,14 @@ class RadixTree:
             # Case 1: beginning of remaining text is not present
             if child_node is None:
                 curr_node.children[text[i]] = Node(text[i:])
-                curr_node.children[text[i]].workers.add(worker)
+                curr_node.children[text[i]].workers[worker] = now
                 break
 
             match_length = common_prefix_len(text[i:], child_node.label)
 
             # Case 2: part of remaining text matches completely with child node's label
             if match_length == len(child_node.label):
-                child_node.workers.add(worker)
+                child_node.workers[worker] = now
                 i += match_length
                 curr_node = child_node
 
@@ -57,7 +63,7 @@ class RadixTree:
             match_length = common_prefix_len(text[i:], child_node.label)
 
             i += match_length
-            last_seen = child_node.workers
+            last_seen = set(child_node.workers)
 
             # Case 2: complete match w/ child node's label, continue moving down
             if match_length == len(child_node.label):
@@ -68,6 +74,23 @@ class RadixTree:
                 break
 
         return (i, last_seen.copy())
+
+    def expire(self, cutoff):
+        def cleanup(node):
+            for worker in list(node.workers):
+                last_used = node.workers[worker]
+
+                if last_used < cutoff:
+                    del node.workers[worker]
+
+            for key in list(node.children):
+                child_node = node.children[key]
+                cleanup(child_node)
+
+                if not child_node.workers:
+                    del node.children[key]
+
+        cleanup(self.root)
 
 
 def common_prefix_len(a, b):

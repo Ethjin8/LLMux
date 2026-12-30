@@ -1,4 +1,5 @@
 from router.radix_tree import RadixTree
+import time
 
 
 class RoundRobin:
@@ -24,16 +25,21 @@ def prompt_text(messages):
 
 
 class CacheAware:
-    def __init__(self, workers, threshold=0.4):
+    def __init__(self, workers, threshold=0.4, ttl=300):
         self.radix_tree = RadixTree()
         self.round_robin = RoundRobin(workers)
         self.threshold = threshold
+        self.ttl = ttl
 
     def pick(self, body):
+        now = time.monotonic()
+        self.radix_tree.expire(now - self.ttl)
+
         message = prompt_text(body.get("messages", []))
 
         count, matched_workers = self.radix_tree.match(message)
 
+        # Pick worker based on character match ratio (check if threshold is crossed)
         if matched_workers and len(message) != 0 and count / len(message) > self.threshold:
             curr_worker = min(matched_workers)      # ensure consistency, always choose smallest worker
         else:
