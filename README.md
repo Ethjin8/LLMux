@@ -171,7 +171,6 @@ Only compare runs that used the same setting.
 #### Why vLLM has its own script
 vLLM's router only ships for Linux, so it runs in Docker (only tested with Docker Desktop on macOS). It also needs an adapter for each worker (`benchmarking/vllm/adapter.py`), because it compares token IDs and asks the workers for them through an endpoint `llama-server` doesn't have. The script starts and stops the container and the adapters. Everything else works the same as for the other two.
 
-The `0.5` is how much of a prompt has to match before the router follows it. The default is 0.3, but the shared system prompt is already more than that, so all 80 requests end up on one worker.
 
 ### 4. Read the results
 Each benchmark saves its results to `results/<router>_<policy>.csv` (vLLM runs with a threshold add it to the name, e.g. `vllm_cache_aware_0.5.csv`). Running the same one again overwrites its file, so rename it first if you want to keep it.
