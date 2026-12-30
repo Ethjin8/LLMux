@@ -52,13 +52,20 @@ def main():
     parser.add_argument("--policy", type=str, choices=list(POLICIES.keys()), default="round_robin", help="Routing policy that picks a worker for each request")
     parser.add_argument("--host", type=str, default="127.0.0.1", help="Address the router listens on")
     parser.add_argument("--port", type=int, default=8300, help="Port the router listens on")
+    parser.add_argument("--cache-threshold", type=float, default=0.4, help="Threshold for character match ratio to reuse cached worker")
+    parser.add_argument("--cache-ttl", type=float, default=300, help="Time-to-live for cache entries in seconds")
 
     args = parser.parse_args()
 
     policy_class = POLICIES[args.policy]
     client = httpx.AsyncClient(timeout=300)
 
-    app.state.policy = policy_class(args.workers)
+    # Only the cache-aware policy takes cache settings
+    if args.policy == "cache_aware":
+        app.state.policy = policy_class(args.workers, threshold=args.cache_threshold, ttl=args.cache_ttl)
+    else:
+        app.state.policy = policy_class(args.workers)
+
     app.state.client = client
 
     uvicorn.run(app, host=args.host, port=args.port)

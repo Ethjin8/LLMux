@@ -23,7 +23,7 @@ LLMux is a **load balancer** that knows what each worker has cached. It tracks w
 - **OpenAI-compatible endpoint** (`POST /v1/chat/completions`)
   - Any OpenAI client works by changing one URL
   - Replies can be streamed in chunks or non-streamed (`traffic.py` requests stream automatically)
-- **Cache-aware routing** (`cache_aware`)
+- **Cache-aware routing**
   - Finds the worker that was already sent the longest matching start of the prompt, using a radix tree (prefix tree)
   - Follows the match only if it covers at least 40% of the prompt, so a shared system prompt alone doesn't pull every chat to one worker
   - Anything below that counts as a new chat and is assigned based on round-robin routing
