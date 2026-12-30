@@ -24,17 +24,16 @@ LLMux is a **load balancer** that knows what each worker has cached. It tracks w
   - Any OpenAI client works by changing one URL
   - Replies can be streamed in chunks or non-streamed (`traffic.py` requests stream automatically)
 - **Cache-aware routing**
-  - Finds the worker that was already sent the longest matching start of the prompt, using a radix tree (prefix tree)
+  - Uses radix tree to find the worker that was already sent the longest matching start of the prompt
   - Follows the match only if it covers at least 40% of the prompt, so a shared system prompt alone doesn't pull every chat to one worker
-  - Anything below that counts as a new chat and is assigned based on round-robin routing
+  - Anything below 40% counts as a new chat and is assigned based on round-robin routing
 - **Cache-state tracking**
   - Estimates what each worker has cached from the router's own past decisions, without querying the workers
-  - Forgets entries that haven't been used for 5 minutes
+  - Forgets entries that haven't been used for 5 minutes (configurable by user)
 - **Load-aware knob** 
   - In progress
 - **Pluggable policies**
   - `round_robin` and `cache_aware`, chosen with `--policy`
-  - A new policy is one class with a `pick` method, plus one entry in `router/server.py`
 
 ### Request Flow
 
@@ -58,6 +57,10 @@ LLMux is a **load balancer** that knows what each worker has cached. It tracks w
 - **Traffic generator** (`loadgen/traffic.py`)
   - Seeded multi-turn chats, so every run sends identical traffic
   - Configurable number of chats, turns, and concurrency
+  - Optional random pauses between turns, to simulate the user reading and typing
+- **Benchmark scripts**
+  - Works with LLMux, SGLang's router, and vLLM's router
+  - All three get the same traffic and the same workers
 - **Per-request CSV log**
   - TTFT, total time, prompt tokens reused from cache, serving worker, and any error
 
@@ -72,7 +75,7 @@ LLMux is a **load balancer** that knows what each worker has cached. It tracks w
 **Workload**
 - One **run** = one pass of `traffic.py`, which simulates 16 users each having a 5-message conversation (80 requests total)
   - 8 conversations run at once—when one finishes, the next starts
-  - Within a conversation, each message waits for the previous reply
+  - Within a conversation, each message is sent as soon as the previous reply arrives (no pauses)
 - All caches cleared before each run
 
 <div align="center">
@@ -88,11 +91,11 @@ LLMux is a **load balancer** that knows what each worker has cached. It tracks w
 
 - **TTFT** (time to first token): how long until the reply starts appearing
 - **Prompt reused:** the share of prompt text a worker could skip because it was already cached
-  - Calculated as (reused prompt tokens ÷ all prompt tokens), totaled over every request
+  - Calculated as (reused prompt tokens ÷ all prompt tokens) across all chats
 
 With round-robin routing, LLMux and SGLang's router perform the same. The differences are within run-to-run noise.
 
-LLMux's cache-aware routing cuts P50 TTFT by about 65% compared with its own round-robin.
+LLMux's cache-aware routing cuts p50 TTFT by about 65% compared with its own round-robin.
 
 Single run each, no errors.
 
@@ -107,6 +110,7 @@ Single run each, no errors.
 - Python 3.10+
 - [llama.cpp](https://github.com/ggml-org/llama.cpp#quick-start) (on macOS: `brew install llama.cpp`)
 - About 6 GB of free memory for 4 workers
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (only for benchmarking vLLM's router)
 
 Tips:
 - Use `127.0.0.1`, not `localhost`: on some machines `localhost` reaches a different server over IPv6
@@ -119,6 +123,10 @@ Run every command from the repo root (the `LLMux` folder).
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+```
+To benchmark vLLM's router too, open Docker Desktop and build its image:
+```bash
+docker build -t llmux-vllm-router benchmarking/vllm
 ```
 
 ### 2. Start the workers
@@ -135,15 +143,13 @@ Worker 8103: ok
 If a worker quits or isn't ready within 5 minutes, you'll see an error naming its log file. Fix the problem, then run the script again (only missing workers will be started).
 
 ### 3. Run a benchmark
-Pick a router and a policy:
-```bash
-./benchmarking/run.sh llmux cache_aware
-```
+Run the command for the router you want to test:
 
-| Router | Policies |
-|---|---|
-| `llmux` | `round_robin`, `cache_aware` |
-| `sglang` | `round_robin`, `cache_aware` |
+| Router | Command | Policies |
+|---|---|---|
+| LLMux | `./benchmarking/run.sh llmux cache_aware` | `round_robin`, `cache_aware` |
+| SGLang | `./benchmarking/run.sh sglang cache_aware` | `round_robin`, `cache_aware` |
+| vLLM | `./benchmarking/vllm/run.sh cache_aware 0.5` | `round_robin`, `cache_aware` |
 
 The script clears every worker's cache, starts the router, sends 16 five-turn chats through it (8 at a time), then stops the router. It's done when you see:
 ```
@@ -155,8 +161,20 @@ The workers keep running, so you can run more benchmarks right away. When you're
 ./benchmarking/stop_workers.sh
 ```
 
+#### Pauses between turns
+By default, each chat sends its next message the moment it gets a reply. To add a random pause of up to 6 seconds before each one:
+```bash
+THINK_TIME=6 ./benchmarking/run.sh llmux cache_aware
+```
+Only compare runs that used the same setting.
+
+#### Why vLLM has its own script
+vLLM's router only ships for Linux, so it runs in Docker (only tested with Docker Desktop on macOS). It also needs an adapter for each worker (`benchmarking/vllm/adapter.py`), because it compares token IDs and asks the workers for them through an endpoint `llama-server` doesn't have. The script starts and stops the container and the adapters. Everything else works the same as for the other two.
+
+The `0.5` is how much of a prompt has to match before the router follows it. The default is 0.3, but the shared system prompt is already more than that, so all 80 requests end up on one worker.
+
 ### 4. Read the results
-Each benchmark saves its results to `results/<router>_<policy>.csv`. Running the same one again overwrites its file, so rename it first if you want to keep it.
+Each benchmark saves its results to `results/<router>_<policy>.csv` (vLLM runs with a threshold add it to the name, e.g. `vllm_cache_aware_0.5.csv`). Running the same one again overwrites its file, so rename it first if you want to keep it.
 
 Each row is one turn of one chat:
 
@@ -171,7 +189,7 @@ Each row is one turn of one chat:
 | `prompt_tokens` | Prompt length in tokens (`cache_n` + `prompt_n`) |
 | `cache_n` | Prompt tokens reused from the worker's cache |
 | `prompt_n` | Prompt tokens the worker had to process |
-| `worker` | Address of the worker that served the turn (LLMux only, empty for SGLang's router) |
+| `worker` | Address of the worker that served the turn (empty for SGLang's router) |
 | `error` | What went wrong (empty if the turn succeeded) |
 
 Better routing shows up as a higher `cache_n` and a lower `ttft_ms`.
